@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Asistente de Prompts para Docentes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f6fa; color: #1a1a2e; min-height: 100vh; }
+  input, select, textarea { font-family: inherit; font-size: 14px; padding: 9px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; background: #fff; color: #1a1a2e; width: 100%; transition: border-color 0.2s; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: #6C63FF; box-shadow: 0 0 0 3px rgba(108,99,255,0.1); }
+  label { font-size: 13px; font-weight: 600; color: #374151; display: block; margin-bottom: 6px; }
+  h1 { font-size: 22px; font-weight: 700; }
+  h2 { font-size: 18px; font-weight: 600; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #f1f1f1; } ::-webkit-scrollbar-thumb { background: #c4c4c4; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState } = React;
+
+const NIVELES = ["Primaria (1°-3°)","Primaria (4°-6°)","Secundaria (1°-3°)","Secundaria (4°-6°)","Terciario / Universidad","Todos los niveles"];
+
+const tecnicas = [
+  { id:1, nombre:"Contextualización Pedagógica", icono:"🏫", color:"#6C63FF", colorLight:"#EEF0FF",
+    desc:"La base de todo buen prompt docente. Definí quién sos, quiénes son tus alumnos y qué querés lograr.",
+    campos:[
+      {id:"materia",label:"Materia / Área",tipo:"text",placeholder:"ej: Ciencias Naturales, Historia, Matemáticas..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"edad",label:"Edad aproximada de los alumnos",tipo:"text",placeholder:"ej: 10 años, 14-16 años..."},
+      {id:"tema",label:"Tema que están trabajando",tipo:"text",placeholder:"ej: El sistema solar, Ecuaciones..."},
+      {id:"objetivo",label:"Objetivo de aprendizaje",tipo:"text",placeholder:"ej: distinguir planetas de estrellas..."},
+      {id:"tarea",label:"¿Qué necesitás que haga la IA?",tipo:"textarea",placeholder:"ej: Creá una explicación, diseñá una actividad..."},
+    ],
+    gen:(v)=>`Contexto: Soy docente de ${v.materia||"[materia]"} para ${v.nivel||"[nivel]"}, con alumnos de aproximadamente ${v.edad||"[edad]"} años. El tema que estamos trabajando es "${v.tema||"[tema]"}". El objetivo de aprendizaje es que los alumnos puedan ${v.objetivo||"[objetivo]"}.
+
+Tarea: ${v.tarea||"[describí lo que necesitás]"}`
+  },
+  { id:2, nombre:"Actividades Diferenciadas", icono:"🎯", color:"#0EA47A", colorLight:"#E6F7F2",
+    desc:"Generá la misma actividad en tres niveles para atender la diversidad del aula.",
+    campos:[
+      {id:"materia",label:"Materia / Área",tipo:"text",placeholder:"ej: Matemáticas, Lengua..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"tema",label:"Tema o concepto central",tipo:"text",placeholder:"ej: Fracciones, Párrafo argumentativo..."},
+      {id:"nivelA",label:"Versión A — alumnos con dificultades",tipo:"text",placeholder:"ej: operaciones con una sola fracción"},
+      {id:"nivelB",label:"Versión B — nivel esperado",tipo:"text",placeholder:"ej: suma y resta de fracciones distintas"},
+      {id:"nivelC",label:"Versión C — alumnos avanzados",tipo:"text",placeholder:"ej: multiplicación y división en contexto"},
+      {id:"extras",label:"¿Qué debe incluir cada versión?",tipo:"text",placeholder:"ej: 5 ejercicios y un problema de aplicación"},
+    ],
+    gen:(v)=>`Diseñá una actividad sobre "${v.tema||"[tema]"}" para ${v.nivel||"[nivel]"} de ${v.materia||"[materia]"}. Necesito 3 versiones:
+
+- VERSIÓN A (básica): ${v.nivelA||"[alcance básico]"}
+- VERSIÓN B (estándar): ${v.nivelB||"[alcance estándar]"}
+- VERSIÓN C (desafío): ${v.nivelC||"[alcance avanzado]"}
+
+Cada versión debe incluir: ${v.extras||"[indicá qué incluir]"}. Las tres versiones deben trabajar el mismo concepto central.`
+  },
+  { id:3, nombre:"Taxonomía de Bloom", icono:"🧠", color:"#D44F2A", colorLight:"#FDF0EB",
+    desc:"Generá consignas que trabajen distintos niveles cognitivos, desde recordar hasta crear.",
+    campos:[
+      {id:"materia",label:"Materia / Área",tipo:"text",placeholder:"ej: Historia, Biología..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"tema",label:"Tema específico",tipo:"text",placeholder:"ej: La Revolución Industrial, La mitosis..."},
+      {id:"blooms",label:"Niveles a incluir",tipo:"checkboxes",opciones:["Recordar","Comprender","Aplicar","Analizar","Evaluar","Crear"]},
+      {id:"tipo",label:"Tipo de consigna",tipo:"select",opciones:["Preguntas escritas","Actividades prácticas","Consignas para examen","Debate oral","Proyecto"]},
+    ],
+    gen:(v)=>`Generá ${v.tipo||"preguntas"} sobre "${v.tema||"[tema]"}" para ${v.nivel||"[nivel]"} de ${v.materia||"[materia]"}, siguiendo la Taxonomía de Bloom.
+
+Incluí una consigna para cada nivel: ${v.blooms&&v.blooms.length>0?v.blooms.join(", "):"Recordar, Comprender, Aplicar, Analizar, Evaluar, Crear"}.
+
+Para cada nivel indicá qué habilidad cognitiva trabaja y por qué es adecuada para ese nivel.`
+  },
+  { id:4, nombre:"Rúbricas de Evaluación", icono:"📋", color:"#185FA5", colorLight:"#EAF2FB",
+    desc:"Creá rúbricas con criterios claros y niveles de desempeño para cualquier trabajo.",
+    campos:[
+      {id:"trabajo",label:"Tipo de trabajo a evaluar",tipo:"text",placeholder:"ej: Ensayo, exposición oral, trabajo práctico..."},
+      {id:"tema",label:"Tema del trabajo",tipo:"text",placeholder:"ej: Un ensayo sobre la democracia..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"criterios",label:"Criterios a evaluar (separados por coma)",tipo:"text",placeholder:"ej: coherencia, uso de fuentes, redacción..."},
+      {id:"niveles_des",label:"Nombres de los niveles de desempeño",tipo:"text",placeholder:"ej: Excelente / Bueno / En proceso / Inicial"},
+      {id:"puntaje",label:"¿Incluir puntaje?",tipo:"select",opciones:["Sí, con puntaje numérico","Sí, con porcentaje","No, solo descriptores"]},
+    ],
+    gen:(v)=>`Creá una rúbrica de evaluación para un/a ${v.trabajo||"[tipo de trabajo]"} sobre "${v.tema||"[tema]"}" para ${v.nivel||"[nivel]"}.
+
+Criterios: ${v.criterios||"[listá los criterios]"}.
+Niveles de desempeño: ${v.niveles_des||"Excelente / Bueno / En proceso / Inicial"}.
+Puntaje: ${v.puntaje||"No, solo descriptores"}.
+
+Para cada criterio y nivel incluí una descripción clara, objetiva y observable de lo que se espera.`
+  },
+  { id:5, nombre:"Feedback Formativo", icono:"💬", color:"#9B348A", colorLight:"#F9EDF7",
+    desc:"Redactá devoluciones constructivas y personalizadas que orienten a tus alumnos.",
+    campos:[
+      {id:"nivel",label:"Nivel del alumno",tipo:"select",opciones:NIVELES},
+      {id:"trabajo",label:"Tipo de trabajo entregado",tipo:"text",placeholder:"ej: texto narrativo, trabajo práctico..."},
+      {id:"logros",label:"¿Qué hizo bien el alumno?",tipo:"textarea",placeholder:"ej: Logró estructura clara, usó conectores..."},
+      {id:"mejoras",label:"¿Qué necesita mejorar?",tipo:"textarea",placeholder:"ej: Le faltan descripciones, errores de puntuación..."},
+      {id:"tono",label:"Tono de la devolución",tipo:"select",opciones:["Alentador y motivador","Directo y claro","Formal y académico","Cercano e informal"]},
+      {id:"extension",label:"Extensión",tipo:"select",opciones:["Breve (3-4 oraciones)","Media (un párrafo)","Detallada (varios párrafos)"]},
+    ],
+    gen:(v)=>`Ayudame a redactar una devolución formativa para un alumno de ${v.nivel||"[nivel]"} sobre su ${v.trabajo||"[trabajo]"}.
+
+Lo que hizo bien: ${v.logros||"[logros del alumno]"}.
+Lo que necesita mejorar: ${v.mejoras||"[aspectos a mejorar]"}.
+
+La devolución debe:
+- Comenzar reconociendo lo que hizo bien
+- Señalar aspectos a mejorar con claridad y sin ser peyorativa
+- Sugerir pasos concretos para mejorar
+- Tono: ${v.tono||"alentador"}
+- Extensión: ${v.extension||"media (un párrafo)"}`
+  },
+  { id:6, nombre:"Explicaciones con Analogías", icono:"💡", color:"#B07A10", colorLight:"#FDF5E6",
+    desc:"Hacé accesibles los conceptos complejos usando analogías del mundo real de tus alumnos.",
+    campos:[
+      {id:"concepto",label:"Concepto a explicar",tipo:"text",placeholder:"ej: Inercia, fotosíntesis, inflación..."},
+      {id:"materia",label:"Materia",tipo:"text",placeholder:"ej: Física, Biología, Economía..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"edad",label:"Edad de los alumnos",tipo:"text",placeholder:"ej: 9 años, 14 años..."},
+      {id:"referencias",label:"Mundo de referencia (opcional)",tipo:"text",placeholder:"ej: fútbol, videojuegos, redes sociales..."},
+    ],
+    gen:(v)=>`Explicá el concepto de "${v.concepto||"[concepto]"}" (${v.materia||"[materia]"}) para alumnos de ${v.nivel||"[nivel]"} con aproximadamente ${v.edad||"[edad]"} años.
+
+Incluí:
+1. Una analogía con algo familiar${v.referencias?` (relacionada con ${v.referencias})`:" (vida cotidiana, deportes, tecnología)"}
+2. Un ejemplo concreto del mundo real
+3. Un contraejemplo que aclare qué NO es el concepto
+4. Una definición sencilla de no más de dos oraciones
+
+El lenguaje debe ser claro y apropiado para la edad.`
+  },
+  { id:7, nombre:"Planificación de Clases", icono:"📅", color:"#0A7A6E", colorLight:"#E4F4F2",
+    desc:"Generá el esquema de una clase completa con objetivos, actividades y tiempos.",
+    campos:[
+      {id:"materia",label:"Materia",tipo:"text",placeholder:"ej: Geografía, Lengua, Física..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"tema",label:"Tema de la clase",tipo:"text",placeholder:"ej: Biomas del mundo, El cuento fantástico..."},
+      {id:"objetivo",label:"Objetivo de la clase",tipo:"text",placeholder:"ej: que los alumnos identifiquen características de cada bioma..."},
+      {id:"duracion",label:"Duración",tipo:"select",opciones:["40 minutos","60 minutos","80 minutos","90 minutos","120 minutos"]},
+      {id:"recursos",label:"Recursos disponibles",tipo:"text",placeholder:"ej: pizarrón, proyector, computadoras..."},
+      {id:"modalidad",label:"Modalidad",tipo:"select",opciones:["Presencial","Virtual (sincrónica)","Híbrida"]},
+    ],
+    gen:(v)=>`Planificá una clase de ${v.duracion||"[duración]"} de ${v.materia||"[materia]"} para ${v.nivel||"[nivel]"}.
+
+Tema: ${v.tema||"[tema]"}
+Objetivo: que los alumnos puedan ${v.objetivo||"[objetivo]"}
+Recursos: ${v.recursos||"[recursos]"}
+Modalidad: ${v.modalidad||"Presencial"}
+
+Incluí los tres momentos con tiempos aproximados:
+- INICIO (enganche/motivación)
+- DESARROLLO (explicación + actividad de participación activa)
+- CIERRE (síntesis + evaluación informal)
+
+Agregá posibles dificultades y cómo manejarlas.`
+  },
+  { id:8, nombre:"Preguntas Socráticas", icono:"🤔", color:"#6C63FF", colorLight:"#EEF0FF",
+    desc:"Diseñá secuencias de preguntas que guíen a los alumnos a construir el conocimiento.",
+    campos:[
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"concepto",label:"Concepto o conclusión a la que deben llegar",tipo:"text",placeholder:"ej: que la democracia requiere participación ciudadana..."},
+      {id:"previo",label:"¿Qué ya saben los alumnos?",tipo:"text",placeholder:"ej: conocen qué es el voto, saben que existe el gobierno..."},
+      {id:"cantidad",label:"Cantidad de preguntas",tipo:"select",opciones:["5 preguntas","6 preguntas","8 preguntas","10 preguntas"]},
+    ],
+    gen:(v)=>`Diseñá una secuencia de ${v.cantidad||"6"} preguntas socráticas para guiar a alumnos de ${v.nivel||"[nivel]"} a descubrir por sí mismos:
+
+"${v.concepto||"[concepto o conclusión]"}"
+
+Punto de partida (lo que ya saben): ${v.previo||"[conocimientos previos]"}.
+
+Las preguntas deben:
+- Partir de lo que el alumno ya conoce
+- Aumentar la complejidad progresivamente
+- Nunca dar la respuesta directamente
+- Incluir al menos una que genere conflicto cognitivo
+- Acercarse a la conclusión sin decirla explícitamente
+
+Numeralas e indicá el propósito de cada una.`
+  },
+  { id:9, nombre:"Adaptación de Textos", icono:"📝", color:"#0EA47A", colorLight:"#E6F7F2",
+    desc:"Reescribí textos académicos adaptados al nivel de comprensión de tus alumnos.",
+    campos:[
+      {id:"nivel",label:"Nivel al que adaptar",tipo:"select",opciones:NIVELES},
+      {id:"edad",label:"Edad aproximada",tipo:"text",placeholder:"ej: 10 años, 14-16 años..."},
+      {id:"extension",label:"Extensión del resultado",tipo:"select",opciones:["Mantener extensión original","Reducir a la mitad","Resumir en 200 palabras","Resumir en 100 palabras"]},
+      {id:"vocabulario",label:"¿Qué hacer con la terminología técnica?",tipo:"select",opciones:["Reemplazar por sinónimos accesibles","Explicar brevemente los términos clave","Eliminar lo que no sea esencial"]},
+      {id:"texto",label:"Pegá el texto original aquí",tipo:"textarea",placeholder:"Pegá aquí el texto que querés adaptar..."},
+    ],
+    gen:(v)=>`Adaptá el siguiente texto para alumnos de ${v.nivel||"[nivel]"} con aproximadamente ${v.edad||"[edad]"} años.
+
+Criterios:
+- Vocabulario: ${v.vocabulario||"reemplazar términos técnicos por sinónimos accesibles"}
+- Oraciones: simplificá la sintaxis compleja
+- Extensión: ${v.extension||"mantener extensión original"}
+- Conservá las ideas centrales y los datos más importantes
+
+TEXTO ORIGINAL:
+${v.texto||"[pegá el texto aquí]"}`
+  },
+  { id:10, nombre:"Instrumentos de Evaluación", icono:"✅", color:"#D44F2A", colorLight:"#FDF0EB",
+    desc:"Creá exámenes o guías con distintos tipos de preguntas alineadas a tus objetivos.",
+    campos:[
+      {id:"materia",label:"Materia",tipo:"text",placeholder:"ej: Historia, Química..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"tema",label:"Tema/s a evaluar",tipo:"text",placeholder:"ej: Revolución Francesa, Tabla periódica..."},
+      {id:"tipos",label:"Tipos de preguntas",tipo:"checkboxes",opciones:["Opción múltiple","Verdadero / Falso con justificación","Desarrollo breve","Problema / caso práctico","Relacionar columnas","Completar espacios"]},
+      {id:"dificultad",label:"Nivel de dificultad",tipo:"select",opciones:["Básico","Intermedio","Avanzado","Mixto (variado)"]},
+      {id:"duracion",label:"Duración estimada",tipo:"select",opciones:["30 minutos","40 minutos","60 minutos","80 minutos","90 minutos"]},
+      {id:"objetivos",label:"Objetivos que debe evaluar",tipo:"textarea",placeholder:"ej: que el alumno distinga causas de consecuencias..."},
+    ],
+    gen:(v)=>`Creá un instrumento de evaluación sobre "${v.tema||"[tema]"}" para ${v.nivel||"[nivel]"} de ${v.materia||"[materia]"}.
+
+Tipos de preguntas: ${v.tipos&&v.tipos.length>0?v.tipos.join(", "):"[tipos de preguntas]"}.
+Dificultad: ${v.dificultad||"Intermedio"}.
+Duración: ${v.duracion||"60 minutos"}.
+Objetivos: ${v.objetivos||"[objetivos de aprendizaje]"}.
+
+Incluí instrucciones claras para el alumno al inicio de cada sección.`
+  },
+  { id:11, nombre:"Comunicación con Familias", icono:"👨‍👩‍👧", color:"#185FA5", colorLight:"#EAF2FB",
+    desc:"Redactá mensajes, citaciones o circulares con el tono y la claridad adecuados.",
+    campos:[
+      {id:"tipo",label:"Tipo de comunicación",tipo:"select",opciones:["Circular informativa","Citación a reunión","Informe de situación académica","Mensaje sobre comportamiento","Felicitación o reconocimiento","Solicitud de materiales/recursos"]},
+      {id:"nivel",label:"Nivel del alumno/grupo",tipo:"select",opciones:NIVELES},
+      {id:"situacion",label:"Describí la situación o motivo",tipo:"textarea",placeholder:"ej: El alumno muestra dificultades en comprensión lectora..."},
+      {id:"accion",label:"Acción concreta que se propone",tipo:"text",placeholder:"ej: Reunión el jueves a las 18 hs..."},
+      {id:"tono",label:"Tono",tipo:"select",opciones:["Formal e institucional","Cercano y empático","Directo y claro"]},
+      {id:"extension",label:"Extensión",tipo:"select",opciones:["Muy breve (3-4 oraciones)","Breve (media carilla)","Normal (una carilla)"]},
+    ],
+    gen:(v)=>`Ayudame a redactar una ${v.tipo||"comunicación"} para las familias de un alumno de ${v.nivel||"[nivel]"}.
+
+Situación: ${v.situacion||"[describí la situación]"}.
+Acción propuesta: ${v.accion||"[acción concreta]"}.
+
+El mensaje debe:
+- Tono: ${v.tono||"cercano y empático"}, lenguaje accesible
+- Ser claro sobre el motivo y la acción esperada
+- No generar alarma innecesaria
+- Extensión: ${v.extension||"breve"}
+
+Incluí un asunto o título si corresponde.`
+  },
+  { id:12, nombre:"Investigación Bibliográfica", icono:"🔬", color:"#9B348A", colorLight:"#F9EDF7",
+    desc:"Explorá un campo, mapeá conceptos clave y estructurá marcos teóricos.",
+    campos:[
+      {id:"tema",label:"Tema a investigar",tipo:"text",placeholder:"ej: Aprendizaje basado en proyectos, Neuroeducación..."},
+      {id:"disciplina",label:"Disciplina o campo",tipo:"text",placeholder:"ej: Ciencias de la Educación, Historia..."},
+      {id:"proposito",label:"Propósito",tipo:"select",opciones:["Preparar una clase","Escribir un artículo","Tesis o trabajo final","Desarrollo profesional docente","Proyecto de investigación"]},
+      {id:"nivel_inv",label:"Nivel de profundidad",tipo:"select",opciones:["Panorama general","Intermedio (conceptos y debates clave)","Avanzado (estado del arte y brechas teóricas)"]},
+      {id:"formato",label:"¿Qué necesitás?",tipo:"checkboxes",opciones:["Conceptos clave","Autores o corrientes relevantes","Preguntas de investigación","Estructura de marco teórico","Debates o tensiones del campo"]},
+    ],
+    gen:(v)=>`Necesito explorar el tema "${v.tema||"[tema]"}" en el campo de ${v.disciplina||"[disciplina]"} para ${v.proposito||"[propósito]"}.
+
+Nivel de profundidad: ${v.nivel_inv||"Panorama general"}.
+Necesito: ${v.formato&&v.formato.length>0?v.formato.join(", "):"conceptos clave, autores relevantes, preguntas de investigación"}.
+
+Importante: si mencionás autores u obras específicas de los que no estés totalmente seguro, aclaralo para que pueda verificarlo en fuentes académicas confiables.`
+  },
+  { id:13, nombre:"Proyectos Interdisciplinarios", icono:"🔗", color:"#B07A10", colorLight:"#FDF5E6",
+    desc:"Diseñá proyectos que articulen dos o más materias en torno a un problema real.",
+    campos:[
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"materias",label:"Materias que articula (separadas por coma)",tipo:"text",placeholder:"ej: Biología, Geografía, Lengua..."},
+      {id:"duracion",label:"Duración estimada",tipo:"select",opciones:["1-2 semanas","3-4 semanas","Un bimestre / mes","Un trimestre"]},
+      {id:"tema_eje",label:"Tema o problema eje (opcional)",tipo:"text",placeholder:"ej: El agua en nuestra región, Fake news y ciudadanía..."},
+      {id:"producto",label:"Tipo de producto final",tipo:"text",placeholder:"ej: campaña de concientización, mural, informe..."},
+    ],
+    gen:(v)=>`Diseñá un proyecto interdisciplinario para ${v.nivel||"[nivel]"} que articule: ${v.materias||"[materias]"}.
+
+Duración: ${v.duracion||"[duración]"}.
+${v.tema_eje?`Tema eje: "${v.tema_eje}".`:"Proponé un tema eje significativo para el contexto escolar."}
+Producto final: ${v.producto||"[producto final]"}.
+
+Incluí:
+- Pregunta o problema central
+- Aporte específico de cada materia
+- Secuencia de actividades con roles
+- Instancia de evaluación por materia
+- Propuesta de socialización del producto final`
+  },
+  { id:14, nombre:"Organizadores Gráficos", icono:"🗂️", color:"#0A7A6E", colorLight:"#E4F4F2",
+    desc:"Generá estructuras de mapas, cuadros o líneas de tiempo para herramientas visuales.",
+    campos:[
+      {id:"tipo_org",label:"Tipo de organizador",tipo:"select",opciones:["Mapa conceptual","Cuadro comparativo","Línea de tiempo","Diagrama de Venn","Cuadro sinóptico / llaves","Infografía (estructura)"]},
+      {id:"tema",label:"Tema o concepto central",tipo:"text",placeholder:"ej: La célula, Los regímenes políticos..."},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:NIVELES},
+      {id:"elementos",label:"Elementos a incluir o comparar (opcional)",tipo:"text",placeholder:"ej: célula animal vs vegetal..."},
+      {id:"herramienta",label:"Herramienta donde lo vas a usar",tipo:"select",opciones:["Canva","Google Slides / PowerPoint","Jamboard / Miro","Papel / pizarrón","Genially","Otro"]},
+    ],
+    gen:(v)=>`Diseñá la estructura de un ${v.tipo_org||"mapa conceptual"} sobre "${v.tema||"[tema]"}" para ${v.nivel||"[nivel]"}.
+${v.elementos?`Elementos a incluir o comparar: ${v.elementos}.`:""}
+
+Presentalo en formato de lista indentada clara, lista para trasladar a ${v.herramienta||"una herramienta visual"}.
+
+${v.tipo_org==="Mapa conceptual"?"Incluí: concepto central, 4-6 conceptos secundarios, 2-3 terciarios por secundario, y palabras enlace entre cada par.":""}${v.tipo_org==="Cuadro comparativo"?"Incluí: elementos en columnas, criterios en filas, completa cada celda.":""}${v.tipo_org==="Línea de tiempo"?"Incluí: hitos cronológicos con fecha, nombre y descripción breve.":""}${v.tipo_org==="Diagrama de Venn"?"Indicá qué va en el círculo izquierdo, en el derecho y en la intersección.":""}`
+  },
+  { id:15, nombre:"Simulaciones y Debates", icono:"🎭", color:"#6C63FF", colorLight:"#EEF0FF",
+    desc:"Diseñá debates o role-playing donde los alumnos analizan un tema desde múltiples perspectivas.",
+    campos:[
+      {id:"tipo_din",label:"Tipo de dinámica",tipo:"select",opciones:["Debate estructurado","Simulación de roles histórica","Simulación de roles social/actual","Juicio simulado","Negociación / mesa redonda"]},
+      {id:"nivel",label:"Nivel educativo",tipo:"select",opciones:["Primaria (4°-6°)","Secundaria (1°-3°)","Secundaria (4°-6°)","Terciario / Universidad"]},
+      {id:"tema_debate",label:"Tema o situación a trabajar",tipo:"text",placeholder:"ej: Uso de celulares en el aula, Cambio climático..."},
+      {id:"cant_roles",label:"Cantidad de roles o posturas",tipo:"select",opciones:["2 posturas","3 posturas","4 posturas","5-6 posturas"]},
+      {id:"duracion_din",label:"Duración",tipo:"select",opciones:["30 minutos","45 minutos","Una clase completa","Varias clases"]},
+    ],
+    gen:(v)=>`Diseñá una dinámica de ${v.tipo_din||"debate estructurado"} para ${v.nivel||"[nivel]"} sobre:
+
+"${v.tema_debate||"[tema]"}"
+
+Incluí ${v.cant_roles||"3"} roles o posturas diferenciados.
+Duración: ${v.duracion_din||"una clase completa"}.
+
+Incluí:
+- ${v.tipo_din==="Debate estructurado"?"Posturas con argumentos iniciales para cada una":"Ficha de cada personaje: quién es, qué quiere, qué teme, qué argumentaría"}
+- Reglas básicas y rol del docente como moderador
+- 3 preguntas de profundización para lanzar durante la dinámica
+- Propuesta de cierre reflexivo que integre las perspectivas
+- Sugerencia de evaluación final`
+  },
+];
+
+function App() {
+  const [sel, setSel] = useState(null);
+  const [vals, setVals] = useState({});
+  const [checks, setChecks] = useState({});
+  const [seleccionado, setSeleccionado] = useState(false);
+
+  const tec = tecnicas.find(t => t.id === sel);
+
+  const setVal = (id, v) => setVals(prev => ({...prev, [id]: v}));
+  const toggleCheck = (cid, op) => setChecks(prev => {
+    const cur = prev[cid] || [];
+    return {...prev, [cid]: cur.includes(op) ? cur.filter(x=>x!==op) : [...cur, op]};
+  });
+
+  const getPrompt = () => {
+    if (!tec) return "";
+    const v = {...vals};
+    tec.campos.forEach(c => { if (c.tipo==="checkboxes") v[c.id] = checks[c.id]||[]; });
+    return tec.gen(v);
+  };
+
+  const limpiar = () => { setVals({}); setChecks({}); };
+  const volver = () => { setSel(null); setVals({}); setChecks({}); };
+
+  if (sel && tec) return (
+    <div style={{minHeight:"100vh", background:"#f5f6fa", padding:"0 0 40px"}}>
+      <div style={{background: tec.color, padding:"20px 24px 28px", color:"#fff", position:"relative"}}>
+        <button onClick={volver} style={{background:"rgba(255,255,255,0.2)", border:"none", color:"#fff", borderRadius:99, padding:"5px 14px", cursor:"pointer", fontSize:13, marginBottom:14, display:"flex", alignItems:"center", gap:6}}>
+          ← Volver
+        </button>
+        <div style={{display:"flex", alignItems:"center", gap:14}}>
+          <span style={{fontSize:36, filter:"drop-shadow(0 2px 4px rgba(0,0,0,0.2))"}}>{tec.icono}</span>
+          <div>
+            <h2 style={{margin:0, fontSize:20, fontWeight:700, color:"#fff"}}>{tec.nombre}</h2>
+            <p style={{margin:"4px 0 0", fontSize:13, opacity:0.88, lineHeight:1.4}}>{tec.desc}</p>
+          </div>
+        </div>
+      </div>
+
+      <div style={{maxWidth:680, margin:"0 auto", padding:"24px 16px"}}>
+        <div style={{background:"#fff", borderRadius:16, padding:"24px", boxShadow:"0 2px 12px rgba(0,0,0,0.07)", marginBottom:20}}>
+          <p style={{margin:"0 0 20px", fontSize:13, color:"#6b7280", fontWeight:500}}>📝 Completá los campos para construir tu prompt</p>
+          <div style={{display:"grid", gap:16}}>
+            {tec.campos.map(campo => (
+              <div key={campo.id}>
+                <label>{campo.label}</label>
+                {campo.tipo==="text" && (
+                  <input type="text" placeholder={campo.placeholder} value={vals[campo.id]||""} onChange={e=>setVal(campo.id,e.target.value)} />
+                )}
+                {campo.tipo==="textarea" && (
+                  <textarea placeholder={campo.placeholder} value={vals[campo.id]||""} onChange={e=>setVal(campo.id,e.target.value)} rows={3} style={{fontFamily:"inherit", fontSize:14, padding:"9px 12px", border:"1.5px solid #d1d5db", borderRadius:8, background:"#fff", color:"#1a1a2e", width:"100%", resize:"vertical", outline:"none", transition:"border-color 0.2s"}} onFocus={e=>e.target.style.borderColor=tec.color} onBlur={e=>e.target.style.borderColor="#d1d5db"} />
+                )}
+                {campo.tipo==="select" && (
+                  <select value={vals[campo.id]||""} onChange={e=>setVal(campo.id,e.target.value)} style={{cursor:"pointer"}}>
+                    <option value="">— Seleccioná —</option>
+                    {campo.opciones.map(o=><option key={o} value={o}>{o}</option>)}
+                  </select>
+                )}
+                {campo.tipo==="checkboxes" && (
+                  <div style={{display:"flex", flexWrap:"wrap", gap:8, marginTop:2}}>
+                    {campo.opciones.map(op => {
+                      const s = (checks[campo.id]||[]).includes(op);
+                      return <button key={op} onClick={()=>toggleCheck(campo.id,op)} style={{fontSize:13, padding:"6px 14px", borderRadius:99, border:`1.5px solid ${s?tec.color:"#d1d5db"}`, background:s?tec.colorLight:"#fff", color:s?tec.color:"#6b7280", cursor:"pointer", fontWeight:s?600:400, transition:"all 0.15s"}}>{op}</button>;
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <button onClick={limpiar} style={{marginTop:16, background:"none", border:"none", color:"#9ca3af", fontSize:12, cursor:"pointer", padding:0}}>🗑 Limpiar todos los campos</button>
+        </div>
+
+        <div style={{background:"#fff", borderRadius:16, padding:"24px", boxShadow:"0 2px 12px rgba(0,0,0,0.07)"}}>
+          <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12}}>
+            <p style={{margin:0, fontWeight:700, fontSize:15, color:"#1a1a2e"}}>✨ Tu prompt generado</p>
+            <span style={{fontSize:12, color:"#9ca3af"}}>Clic en el texto → selecciona todo</span>
+          </div>
+          <textarea
+            readOnly
+            value={getPrompt()}
+            onClick={e => e.target.select()}
+            onFocus={e => e.target.select()}
+            rows={12}
+            style={{width:"100%", fontFamily:"'Courier New', monospace", fontSize:13, padding:"14px 16px", border:"1.5px solid #e5e7eb", borderRadius:12, background:"#f9fafb", color:"#1a1a2e", lineHeight:1.7, resize:"vertical", outline:"none", cursor:"text", boxSizing:"border-box"}}
+          />
+          <div style={{marginTop:10, padding:"10px 14px", background:tec.colorLight, borderRadius:10, display:"flex", alignItems:"flex-start", gap:8}}>
+            <span style={{fontSize:16}}>💡</span>
+            <p style={{margin:0, fontSize:12, color:tec.color, lineHeight:1.5}}>
+              <strong>¿Cómo copiar?</strong> Hacé clic en el texto de arriba para seleccionarlo todo, luego presioná <strong>Ctrl+C</strong> (Windows) o <strong>Cmd+C</strong> (Mac). Después pegalo en Claude, ChatGPT u otra IA.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{minHeight:"100vh", background:"#f5f6fa"}}>
+      <div style={{background:"linear-gradient(135deg, #6C63FF 0%, #9B348A 100%)", padding:"32px 24px 40px", textAlign:"center", color:"#fff"}}>
+        <div style={{fontSize:40, marginBottom:10}}>🎓</div>
+        <h1 style={{margin:"0 0 8px", color:"#fff"}}>Asistente de Prompts para Docentes</h1>
+        <p style={{margin:0, fontSize:15, opacity:0.9, maxWidth:480, marginLeft:"auto", marginRight:"auto", lineHeight:1.5}}>
+          Seleccioná una técnica, completá los campos y obtené tu prompt listo para usar en cualquier IA.
+        </p>
+      </div>
+
+      <div style={{maxWidth:800, margin:"-20px auto 40px", padding:"0 16px"}}>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(220px, 1fr))", gap:14}}>
+          {tecnicas.map(t => (
+            <button key={t.id} onClick={()=>setSel(t.id)} style={{background:"#fff", border:`2px solid transparent`, borderRadius:14, padding:"18px 16px", cursor:"pointer", textAlign:"left", transition:"all 0.18s", boxShadow:"0 2px 8px rgba(0,0,0,0.06)", display:"flex", flexDirection:"column", gap:8}}
+              onMouseEnter={e=>{e.currentTarget.style.borderColor=t.color; e.currentTarget.style.transform="translateY(-2px)"; e.currentTarget.style.boxShadow="0 6px 20px rgba(0,0,0,0.1)";}}
+              onMouseLeave={e=>{e.currentTarget.style.borderColor="transparent"; e.currentTarget.style.transform="translateY(0)"; e.currentTarget.style.boxShadow="0 2px 8px rgba(0,0,0,0.06)";}}>
+              <div style={{display:"flex", alignItems:"center", justifyContent:"space-between"}}>
+                <span style={{fontSize:26}}>{t.icono}</span>
+                <span style={{fontSize:11, fontWeight:700, background:t.colorLight, color:t.color, borderRadius:99, padding:"2px 9px"}}>#{t.id}</span>
+              </div>
+              <p style={{margin:0, fontSize:14, fontWeight:700, color:"#1a1a2e", lineHeight:1.3}}>{t.nombre}</p>
+              <p style={{margin:0, fontSize:12, color:"#6b7280", lineHeight:1.45}}>{t.desc}</p>
+              <div style={{marginTop:4, fontSize:12, color:t.color, fontWeight:600}}>Usar técnica →</div>
+            </button>
+          ))}
+        </div>
+
+        <div style={{marginTop:24, padding:"14px 18px", background:"#fff", borderRadius:12, boxShadow:"0 2px 8px rgba(0,0,0,0.05)", display:"flex", gap:12, alignItems:"flex-start"}}>
+          <span style={{fontSize:20}}>💡</span>
+          <div>
+            <p style={{margin:"0 0 3px", fontSize:13, fontWeight:600, color:"#374151"}}>Consejo de uso</p>
+            <p style={{margin:0, fontSize:12, color:"#6b7280", lineHeight:1.5}}>Cuanto más completes los campos, más preciso será el prompt. Siempre revisá el resultado antes de usarlo con tus alumnos o familias. Podés usar el prompt en Claude, ChatGPT, Gemini u otras IAs.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
